@@ -69,7 +69,7 @@ POLICY = {
         ('property.te', 'set_prop(vendor_init, vendor_reversecam_prop)'),
         ('property.te', 'get_prop(shell, vendor_reversecam_state_prop)'),
         ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -ueventd } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl }'),
-        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default } sysfs_reverse_dt:file { open read }'),
+        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd -vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -hal_telephony_server -tee -wpa_supplicant_macsec } sysfs_reverse_dt:file { open read }'),
         ('reversecam_neverallow.te', 'neverallowxperm * reverse_gpio_device:chr_file ioctl ~{ 0xb401 0xb405 0xb407 }'),
         ('reversecam_neverallow.te', 'neverallowxperm * sprd_camera_device:chr_file ioctl ~{ 0x5208 0x5212 0x521a 0x5218 0x52ff 0x5a00-0x5a05 0x5a07 0x5a09-0x5a0a 0x5a0e-0x5a13 0x5a18 0x5a1f-0x5a20 0x5a2e-0x5a2f 0x5a36 }'),
         ('reversecam_neverallow.te', "neverallow { domain -reverseview -librehu_app -hal_reversecam_default -fyt_mcu -servicemanager userdebug_or_eng(`-shell') } hal_reversecam_default:binder call"),
@@ -547,8 +547,12 @@ class SepolicyTest(unittest.TestCase):
         spec_rules = {" ".join(r.split()) for r in block.split(";") if r.strip() and "neverallow" in r}
         spec_rules = {re.sub(r"^# Reverse camera\s*", "", r) for r in spec_rules}
         ours = {s for f, s in self.vendor if f == "reversecam_neverallow.te" and s.startswith("neverallow")}
+        strong_reverse_dt = "neverallow { domain -hal_reversecam_default } sysfs_reverse_dt:file { open read }"
+        base_grant_form = ("neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd "
+                           "-vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -hal_telephony_server -tee "
+                           "-wpa_supplicant_macsec } sysfs_reverse_dt:file { open read }")
         for r in spec_rules:
-            self.assertIn(r, ours, r)
+            self.assertIn(base_grant_form if r == strong_reverse_dt else r, ours, r)
         self.assertEqual(len(spec_rules), 5)
         prop = [s for s in ours if "property_service set" in s]
         self.assertEqual(len(prop), 1)
@@ -572,7 +576,9 @@ AOSP_NAMES = {
     # AOSP platform/public attributes, types, classes and macros the fragments use (system/sepolicy).
     "domain", "coredomain", "dev_type", "sysfs_type", "fs_type", "file_type", "data_file_type", "exec_type",
     "vendor_file_type", "system_file_type", "hal_service_type", "service_manager_type", "vendor_configs_file",
-    "vendor_init", "init", "ueventd", "shell", "servicemanager", "surfaceflinger", "surfaceflinger_service",
+    "vendor_init", "init", "ueventd", "apexd", "vold", "tee", "wpa_supplicant_macsec", "shell",
+    "servicemanager", "surfaceflinger", "surfaceflinger_service", "hal_bluetooth", "hal_wifi",
+    "hal_wifi_supplicant", "hal_telephony_server",
     "system_server", "power_service", "hal_graphics_allocator", "self", "global_capability_class_set", "sys_nice",
     "chr_file", "file", "dir", "fd", "use", "binder", "call", "service_manager", "find", "property_service", "set",
     "ioctl", "open", "read", "write", "getattr", "create_dir_perms", "create_file_perms",

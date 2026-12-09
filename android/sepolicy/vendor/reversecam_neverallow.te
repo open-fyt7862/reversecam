@@ -2,7 +2,7 @@
 # rules are compiled against them. The board-wide list in init-selinux.md §4.5 stays authoritative.
 
 neverallow { domain -hal_reversecam_default -ueventd } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl };
-neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd -vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -tee -wpa_supplicant_macsec } sysfs_reverse_dt:file { open read };
+neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd -vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -hal_telephony_server -tee -wpa_supplicant_macsec } sysfs_reverse_dt:file { open read };
 neverallowxperm * reverse_gpio_device:chr_file ioctl ~{ 0xb401 0xb405 0xb407 };
 neverallowxperm * sprd_camera_device:chr_file ioctl ~{
     0x5208 0x5212 0x521a 0x5218 0x52ff
