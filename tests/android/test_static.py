@@ -1,6 +1,7 @@
 """Static checks of the Android-only reverse-camera files (no AOSP tree, no device).
 
-Covers android//: the frozen AIDL V1 surface and its .hash, aidl/Android.bp, the binary
+Covers android//: the frozen AIDL V1 surface, its .hash and the ToT current dump, aidl/Android.bp, the
+adapter-variant contract in reversecam-adapters.mk, the binary
 Android.bp path boundaries, the .rc files (service ordering, users, no `critical`), the VINTF manifest and FCM
 fragments, the component SELinux fragments (canonical names, partition placement, gpio-cdev and camera ioctl
 bounds), and the Android-only C++ sources (no guessed ioctls or GPIO numbers, no display-power calls, fail-closed
@@ -16,6 +17,9 @@ sys.dont_write_bytecode = True
 import hashlib  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
 import unittest  # noqa: E402
 import xml.etree.ElementTree as ET  # noqa: E402
 
@@ -29,7 +33,11 @@ SPECS = os.environ.get("REVERSECAM_SPECS_DIR") or os.path.join(ROOT, "..", "..",
 FYTMCUD = os.environ.get("FYTMCUD_DIR") or os.path.join(ROOT, "..", "fytmcud")
 AIDL = os.path.join(WRAP, "aidl")
 SRC = os.path.join(AIDL, "vendor", "librehu", "reversecam")
-DUMP = os.path.join(AIDL, "aidl_api", "vendor.librehu.reversecam", "1")
+AIDL_NAME = "vendor.librehu.reversecam"
+API_DIR = os.path.join(AIDL, "aidl_api", AIDL_NAME)
+DUMP = os.path.join(API_DIR, "1")
+CURRENT = os.path.join(API_DIR, "current")
+ADAPTERS_MK = os.path.join(WRAP, "reversecam-adapters.mk")
 SEP = os.path.join(WRAP, "sepolicy")
 SPEC_SE = os.path.join(SPECS, "init-selinux.md")
 SPEC_RS = os.path.join(SPECS, "reverse-service.md")
@@ -68,7 +76,7 @@ POLICY = {
         ('property.te', 'vendor_internal_prop(vendor_reversecam_prop)'),
         ('property.te', 'set_prop(vendor_init, vendor_reversecam_prop)'),
         ('property.te', 'get_prop(shell, vendor_reversecam_state_prop)'),
-        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -ueventd } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl }'),
+        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl }'),
         ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd -vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -hal_telephony_server -tee -wpa_supplicant_macsec } sysfs_reverse_dt:file { open read }'),
         ('reversecam_neverallow.te', 'neverallowxperm * reverse_gpio_device:chr_file ioctl ~{ 0xb401 0xb405 0xb407 }'),
         ('reversecam_neverallow.te', 'neverallowxperm * sprd_camera_device:chr_file ioctl ~{ 0x5208 0x5212 0x521a 0x5218 0x52ff 0x5a00-0x5a05 0x5a07 0x5a09-0x5a0a 0x5a0e-0x5a13 0x5a18 0x5a1f-0x5a20 0x5a2e-0x5a2f 0x5a36 }'),
@@ -717,8 +725,8 @@ class AidlRuleTest(unittest.TestCase):
             d = read(DUMP, "vendor", "librehu", "reversecam", t + ".aidl")
             self.assertIn("THIS FILE IS IMMUTABLE. DO NOT EDIT IN ANY CASE.", d)
             self.assertNotIn("import ", d)
-        self.assertFalse(os.path.exists(os.path.join(AIDL, "aidl_api", "vendor.librehu.reversecam", "current")))
-        self.assertEqual(sorted(os.listdir(os.path.join(AIDL, "aidl_api", "vendor.librehu.reversecam"))), ["1"])
+        # One frozen version plus the ToT dump the build checks every generated backend against.
+        self.assertEqual(sorted(os.listdir(API_DIR)), ["1", "current"])
         self.assertEqual(len(read(DUMP, ".hash").strip().splitlines()), 1)
 
     def test_only_oneway_callbacks(self):
@@ -726,6 +734,160 @@ class AidlRuleTest(unittest.TestCase):
             for m in self.body(t).split(";"):
                 if m.strip():
                     self.assertTrue(m.strip().startswith("oneway "), (t, m))
+
+
+def tree_files(directory):
+    """{relative path: bytes} of every file under a directory."""
+    out = {}
+    for root, _, names in os.walk(directory):
+        for n in names:
+            p = os.path.join(root, n)
+            with open(p, "rb") as f:
+                out[os.path.relpath(p, directory)] = f.read()
+    return out
+
+
+class AidlCurrentTest(unittest.TestCase):
+    """aidl_api/<name>/current: the ToT dump that aidl_interface API-checks every generated backend against. With
+    `frozen: true` the build fails unless it exists and equals the latest frozen version."""
+
+    def test_current_is_frozen_v1_byte_for_byte_without_hash(self):
+        v1 = tree_files(DUMP)
+        self.assertIn(".hash", v1)
+        del v1[".hash"]
+        cur = tree_files(CURRENT)
+        self.assertNotIn(".hash", cur)
+        self.assertEqual(sorted(cur), sorted(v1))  # same files, nothing extra
+        for rel in v1:
+            self.assertEqual(cur[rel], v1[rel], rel)
+
+    def test_current_matches_sources(self):
+        dumped = os.path.join(CURRENT, "vendor", "librehu", "reversecam")
+        self.assertEqual(sorted(f[:-5] for f in os.listdir(dumped)), sorted(AIDL_TYPES))
+        for t in AIDL_TYPES:
+            self.assertEqual(aidl_norm(read(SRC, t + ".aidl"), qualify=True),
+                             aidl_norm(read(dumped, t + ".aidl"), qualify=False), t)
+
+    def test_generated_ndk_and_java_modules_have_current(self):
+        kind, body = bp_modules(read(AIDL, "Android.bp"))[AIDL_NAME]
+        self.assertEqual(kind, "aidl_interface")
+        # aidl_interface reads aidl_api/<module name>/{<version>,current}: the directory must carry the name.
+        self.assertEqual(os.path.basename(API_DIR), AIDL_NAME)
+        self.assertRegex(body, r"frozen:\s*true")
+        backend = body[body.index("backend:"):]
+        enabled = {}
+        for b in ("cpp", "java", "ndk", "rust"):
+            blk = re.search(r"\b" + b + r":\s*\{([^{}]*)\}", backend)
+            self.assertIsNotNone(blk, b)
+            enabled[b] = re.search(r"enabled:\s*(true|false)", blk.group(1)).group(1) == "true"
+        self.assertEqual(enabled, {"cpp": False, "java": True, "ndk": True, "rust": False})
+        versions = re.findall(r'version:\s*"(\d+)"', body)
+        self.assertEqual(versions, ["1"])
+        latest = versions[-1]
+        # The ToT imports equal V1's, so current (= V1) is valid for the ToT build as well.
+        tot_imports = bp_list(body[:body.index("versions_with_info")], "imports")
+        v1_imports = bp_list(body[body.index("versions_with_info"):], "imports")
+        self.assertEqual(tot_imports, v1_imports)
+        generated = {"%s-V%s-%s" % (AIDL_NAME, latest, b) for b, on in enabled.items() if on}
+        self.assertEqual(generated, {AIDL_NAME + "-V1-ndk", AIDL_NAME + "-V1-java"})
+        # Both generated modules build from the frozen version and are API-checked against current.
+        self.assertTrue(os.path.isfile(os.path.join(API_DIR, latest, ".hash")))
+        self.assertTrue(os.path.isdir(os.path.join(CURRENT, "vendor", "librehu", "reversecam")))
+        # Every consumer in this repo links one of those generated modules: no V2, no unversioned alias, no
+        # disabled backend.
+        used = set()
+        for root, _, names in os.walk(ROOT):
+            if "Android.bp" in names:
+                used.update(re.findall(r'"(%s(?:-V\d+)?-(?:ndk|java|cpp|rust))"' % re.escape(AIDL_NAME),
+                                       strip_comments(read(root, "Android.bp"))))
+        self.assertEqual(used, {AIDL_NAME + "-V1-ndk"})
+        self.assertTrue(used <= generated)
+
+
+def mk_assign(text, var):
+    m = re.search(r"^" + var + r"[ \t]*:=[ \t]*([^\n#]*)", text, flags=re.M)
+    return m.group(1).split() if m else None
+
+
+class AdapterContractTest(unittest.TestCase):
+    """android/reversecam-adapters.mk: fixed future variant names, and every gate fails the product build until
+    its variant module exists."""
+
+    FIXED = {"CAPTURE": "vendor.librehu.reversecam-service_dcam", "DISPLAY": "reverseview_sf"}
+    DEFAULTS = {"CAPTURE": "vendor.librehu.reversecam-service", "DISPLAY": "reverseview"}
+
+    def test_fixed_names(self):
+        mk = read(ADAPTERS_MK)
+        self.assertEqual(mk_assign(mk, "REVERSECAM_CAPTURE_ADAPTER_MODULE"), [self.FIXED["CAPTURE"]])
+        self.assertEqual(mk_assign(mk, "REVERSECAM_DISPLAY_ADAPTER_MODULE"), [self.FIXED["DISPLAY"]])
+        mods = bp_modules(read(WRAP, "Android.bp"))
+        for gate, default in self.DEFAULTS.items():
+            self.assertEqual(mods[default][0], "cc_binary", gate)  # the fail-closed default the variant overrides
+
+    def test_defined_list_matches_blueprints(self):
+        defined = mk_assign(read(ADAPTERS_MK), "REVERSECAM_ADAPTER_MODULES_DEFINED")
+        self.assertIsNotNone(defined)
+        mods = {}
+        for root, _, names in os.walk(ROOT):
+            if "Android.bp" in names:
+                mods.update(bp_modules(read(root, "Android.bp")))
+        self.assertEqual(sorted(defined), sorted(n for n in self.FIXED.values() if n in mods))
+        for gate, name in self.FIXED.items():
+            if name in mods:
+                self.assertIn(self.DEFAULTS[gate], bp_list(mods[name][1], "overrides"), name)
+        # No adapter is written (CaptureBackend.h, FailClosed.h are the only implementations), so none may be
+        # declared or defined, and both gate macros still stop the compile.
+        self.assertEqual(defined, [])
+        self.assertIn("#error", read(WRAP, "hal", "CaptureWorker.cpp"))
+        self.assertIn("#error", read(WRAP, "view", "android", "main.cpp"))
+
+    def make(self, gates, extra=()):
+        tool = shutil.which("make")
+        if not tool:
+            self.skipTest("make not installed")
+        with tempfile.TemporaryDirectory() as d:
+            lines = ["%s := %s" % ("REVERSECAM_GATE_" + k, v) for k, v in gates.items()]
+            lines += ["include " + ADAPTERS_MK, "$(info PACKAGES=[$(REVERSECAM_ADAPTER_PACKAGES)])", "all: ; @:"]
+            with open(os.path.join(d, "Makefile"), "w") as f:
+                f.write("\n".join(lines) + "\n")
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("MAKE", "MFLAGS", "REVERSECAM_"))}
+            p = subprocess.run([tool, "-s", "-f", "Makefile"] + list(extra), cwd=d, env=env,
+                               capture_output=True, text=True)
+        m = re.search(r"PACKAGES=\[(.*)\]", p.stdout)
+        return p.returncode, (m.group(1).split() if m else None), p.stderr
+
+    def test_all_gates_off_adds_nothing(self):
+        for gates in ({}, {"CAPTURE": "", "DISPLAY": "", "EARLY_KMS": ""},
+                      {"CAPTURE": "false", "DISPLAY": "false", "EARLY_KMS": "false"}):
+            rc, pkgs, err = self.make(gates)
+            self.assertEqual((rc, pkgs), (0, []), (gates, err))
+
+    def test_each_gate_fails_closed_without_its_module(self):
+        cases = {"CAPTURE": self.FIXED["CAPTURE"] + " does not exist yet",
+                 "DISPLAY": self.FIXED["DISPLAY"] + " does not exist yet",
+                 "EARLY_KMS": "no module contract yet"}
+        for gate, msg in cases.items():
+            rc, pkgs, err = self.make({gate: "true"})
+            self.assertNotEqual(rc, 0, gate)
+            self.assertIsNone(pkgs, gate)
+            self.assertIn(msg, err, gate)
+
+    def test_gate_adds_only_its_fixed_module_once_defined(self):
+        # The error is tied to the defined list, not unconditional: a defined variant is the one package added.
+        for gate, name in self.FIXED.items():
+            rc, pkgs, err = self.make({gate: "true"}, ["REVERSECAM_ADAPTER_MODULES_DEFINED=" + name])
+            self.assertEqual((rc, pkgs), (0, [name]), err)
+        rc, pkgs, err = self.make({"CAPTURE": "true", "DISPLAY": "true"},
+                                  ["REVERSECAM_ADAPTER_MODULES_DEFINED=" + self.FIXED["DISPLAY"]])
+        self.assertNotEqual(rc, 0)
+        self.assertIn(self.FIXED["CAPTURE"] + " does not exist yet", err)
+
+    def test_bad_gate_values_rejected(self):
+        for gate in ("CAPTURE", "DISPLAY", "EARLY_KMS"):
+            for bad in ("yes", "1", "TRUE", "true false"):
+                rc, _, err = self.make({gate: bad})
+                self.assertNotEqual(rc, 0, (gate, bad))
+                self.assertIn("must be true or false", err, (gate, bad))
 
 
 ANDROID_ONLY = [os.path.join("hal", "android", n) for n in os.listdir(os.path.join(WRAP, "hal", "android"))] + \

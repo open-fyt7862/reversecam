@@ -7,7 +7,8 @@
 //
 // Gates: the capture backend, the DCAM → gralloc copy and the gralloc buffers are fail-closed until RV-IOC1,
 // C-2-heap and C-2; reverseview's compositor and PowerManager adapters are fail-closed until RV-SF1 and RV-PM1
-// (hal/CaptureBackend.h, view/FailClosed.h). No module here defines a gate macro.
+// (hal/CaptureBackend.h, view/FailClosed.h). No module here defines a gate macro. Real adapters ship only as the
+// fixed variant modules of reversecam-adapters.mk, none of which is defined yet.
 
 cc_defaults {
     name: "reversecam_android_defaults",

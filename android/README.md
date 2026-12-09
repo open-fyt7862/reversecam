@@ -11,7 +11,7 @@ would touch DCAM, gralloc, SurfaceFlinger or PowerManager is fail-closed until i
 
 | Path | Built on host | Content |
 |---|---|---|
-| `aidl/` | static check | `vendor.librehu.reversecam` V1 (`@VintfStability`), `aidl_interface` with `frozen: true`, frozen dump `aidl_api/vendor.librehu.reversecam/1/` and its `.hash` (computed as AOSP `aidlVerifyHashRule` does for version 1) |
+| `aidl/` | static check | `vendor.librehu.reversecam` V1 (`@VintfStability`), `aidl_interface` with `frozen: true`, frozen dump `aidl_api/vendor.librehu.reversecam/1/` and its `.hash` (computed as AOSP `aidlVerifyHashRule` does for version 1), and the ToT dump `aidl_api/vendor.librehu.reversecam/current/`, byte for byte the V1 dump without a `.hash` (the generated `-V1-ndk` / `-V1-java` modules are API-checked against it; `frozen: true` requires it to equal V1) |
 | `common/CallerAuth.*` | yes | The §7 caller table by exact SID (`u:r:reverseview:s0`, `u:r:librehu_app:s0`, `u:r:shell:s0` on userdebug/eng only). Unknown or missing SID, other levels or categories, and an unknown `ro.build.type` all refuse |
 | `common/CallerAuth.*` (callbacks) | yes | `isReverseHalSid` / `isFytMcuSid`: reverseview's state/frame callbacks accept only `u:r:hal_reversecam_default:s0`, the HAL's fytmcud power callback only `u:r:fyt_mcu:s0`; both callback binders request SIDs before they leave the process |
 | `common/TaskQueue.*` | yes | Posts binder / capture / SurfaceFlinger callbacks to the single owner thread of each core |
@@ -47,13 +47,34 @@ would touch DCAM, gralloc, SurfaceFlinger or PowerManager is fail-closed until i
 | `gpio_chip_label` value | config fault until the vendor file has it | SE-3 |
 | `reversecam-cli`, early-KMS fallback (§5.3) | not built | G-CAM-2 S3 / RV-KMS1 for the fallback |
 
+## Device adapter variants (fixed names, none defined)
+
+A real adapter ships only as a fixed variant module that `overrides` its fail-closed default and installs in its
+place (the `fytmcud_fmwl1` pattern). [`reversecam-adapters.mk`](reversecam-adapters.mk) holds the names and the
+product-side check; products set the gate switches and add `REVERSECAM_ADAPTER_PACKAGES`, never module names of
+their own.
+
+| Gate switch | Fixed variant module | Overrides | Needs | Defined |
+|---|---|---|---|---|
+| `REVERSECAM_GATE_CAPTURE` | `vendor.librehu.reversecam-service_dcam` | `vendor.librehu.reversecam-service` | RV-IOC1, C-2-heap, C-2: `DcamCapture`, filled `IoctlAllowlist.h`, heap, DCAM → gralloc copier, `BufferSource` | no |
+| `REVERSECAM_GATE_DISPLAY` | `reverseview_sf` | `reverseview` | RV-SF1, RV-PM1: libgui compositor with input window, libpowermanager client | no |
+| `REVERSECAM_GATE_EARLY_KMS` | none (no module contract) | — | G-CAM-2 S3, RV-KMS1, and a §5.3 module split | — |
+
+Fail-closed checks: a gate switch other than `true`/`false`/empty is a build error; a gate set to `true` is a build
+error until its variant is listed in `REVERSECAM_ADAPTER_MODULES_DEFINED`; the early-KMS gate is always an error.
+`test_static.py` keeps that list equal to the variant modules `Android.bp` defines (each must `override` its
+default), and both gate macros still end in `#error` until the code exists. A variant is added in one change
+together with its implementation, its gate macro, the removal of that `#error`, the policy it needs and the list
+entry.
+
 ## Integration steps outside this directory (not done here)
 
 1. `libreversecam_core` is defined in [`../Android.bp`](../Android.bp) (Soong forbids `../` sources): vendor-available,
    host-supported, `hal/*.cpp` and `view/*.cpp`, the same warning flags as `reversecam_android_defaults`.
 2. Device tree: add the FCM fragment to `DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE`, the `sepolicy/*` directories to
    `BOARD_VENDOR_SEPOLICY_DIRS` / `SYSTEM_EXT_{PUBLIC,PRIVATE}_SEPOLICY_DIRS`, the packages to `PRODUCT_PACKAGES`, and
-   the `/reverse-input` DT node and ueventd DAC lines.
+   the `/reverse-input` DT node and ueventd DAC lines. The product sets the three `REVERSECAM_GATE_*` switches,
+   includes `android/reversecam-adapters.mk` and adds `$(REVERSECAM_ADAPTER_PACKAGES)` to `PRODUCT_PACKAGES`.
 3. `[verify]` in the pinned tree: `android.hardware.graphics.common-V5` as the HardwareBuffer version,
    `vendor.librehu.fytmcu-V1-ndk` module name, `libpower` `WakeLock::tryGet`, `libaidlcommonsupport` `dupFromAidl`,
    `hal_graphics_allocator:fd use` for reverseview, the FCM `optional` attribute at the device FCM level.
@@ -77,4 +98,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/android/test_static.py
 | `test_hal_main.cpp` | start-up order, registration last, configuration faults, polarity only from DT, fail-closed capture, state property, edge → LIVE → frame client wiring, death returns buffers, `STREAM_ERROR` restart, ACC release and fytmcud absent, `data_ready`, `events.log` |
 | `test_inputs.cpp` | gpio-cdev lookup refusals and exact request, BOOTTIME edges, GPIO re-request with a reused fd number stays registered (FdWatch), TP signal watch reopen, DT/TP2850 readers, empty ioctl allowlist, TaskQueue, CallQueue never blocks the poster, CaptureWorker |
 | `test_view.cpp` | no HAL call on the present thread, full outbox drops, a blocked HAL (SIGSTOP model) leaves the watchdog running: no-signal at 500 ms and hidden with the request released at 13 s; old-instance registration answers ignored; registration retries, V1 stale refusal, buffer return, dead-instance events, death while OFF, fail-closed view adapters, ViewMain order |
-| `test_static.py` | exact snapshot of every policy statement and context line, every policy name declared (ours, AOSP, fytmcud, or the two listed pending owners), no private type named by vendor policy; exact AIDL fields, methods, imports and oneway callbacks; FCM A15/A16 variants; outbox, callback SID, pid binding, single death link and FdWatch wiring in the Android-only sources; AIDL dump = sources, `.hash`, frozen enum values = core, surface without trigger/unregister methods; Android.bp partitions, paths and process boundary; `.rc`; VINTF/FCM; sepolicy names, placement, gpio ioctls, no camera grants, neverallows = spec, header bound = policy; Android-only sources: no guessed ioctls/GPIOs, no display-power calls, fail-closed wiring, SID before `addService` |
+| `test_static.py` | exact snapshot of every policy statement and context line, every policy name declared (ours, AOSP, fytmcud, or the two listed pending owners), no private type named by vendor policy; exact AIDL fields, methods, imports and oneway callbacks; FCM A15/A16 variants; outbox, callback SID, pid binding, single death link and FdWatch wiring in the Android-only sources; AIDL dump = sources, `.hash`, `current` = V1 byte for byte without `.hash` and the generated NDK/Java module names it covers, frozen enum values = core, surface without trigger/unregister methods; Android.bp partitions, paths and process boundary; `.rc`; VINTF/FCM; sepolicy names, placement, gpio ioctls, no camera grants, neverallows = spec, header bound = policy; Android-only sources: no guessed ioctls/GPIOs, no display-power calls, fail-closed wiring, SID before `addService`; adapter contract: fixed variant names, defined list = `Android.bp`, every gate on fails the product build until its variant exists, bad gate values rejected (runs GNU make; skipped without it) |

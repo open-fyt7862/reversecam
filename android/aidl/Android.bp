@@ -1,5 +1,9 @@
 // reverse-service.md §7: stable AIDL, @VintfStability, frozen as V1. Not built outside an AOSP tree.
 // Frozen dump: aidl_api/vendor.librehu.reversecam/1 (+ .hash, computed as aidlVerifyHashRule does for version 1).
+// ToT dump: aidl_api/vendor.librehu.reversecam/current, byte for byte the V1 dump and without a .hash. Every
+// generated backend module (vendor.librehu.reversecam-V1-ndk, -V1-java) is API-checked against it; with
+// frozen: true the build requires current to equal V1. Change the interface only through
+// `m vendor.librehu.reversecam-update-api` and then `-freeze-api` (a V2), never by editing either dump.
 // [verify] graphics.common-V5 is the Android 15 version that provides HardwareBuffer; re-pin it to the tree.
 
 aidl_interface {
