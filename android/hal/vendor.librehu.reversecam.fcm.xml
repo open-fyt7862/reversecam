@@ -1,6 +1,6 @@
 <!-- Device framework compatibility matrix entry for the reverse HAL (init-selinux.md §5, android-vendor.md
      V-AV-05), Android 15 tree. Not installed by this component: the device tree lists this file in
-     DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE next to android/device/fyt/ums512_fyt6315/framework_compatibility_matrix.xml.
+     DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE next to device/fyt/ums512_1h10/framework_compatibility_matrix.xml.
 
      optional="true" lets checkvintf accept a build without the HAL. AOSP's VINTF match rules state that the
      `optional` attribute is not supported in Android 16 and higher
