@@ -1,0 +1,19 @@
+<!-- Device framework compatibility matrix entry for the reverse HAL (init-selinux.md §5, android-vendor.md
+     V-AV-05), Android 15 tree. Not installed by this component: the device tree lists this file in
+     DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE next to android/device/fyt/ums512_fyt6315/framework_compatibility_matrix.xml.
+
+     optional="true" lets checkvintf accept a build without the HAL. AOSP's VINTF match rules state that the
+     `optional` attribute is not supported in Android 16 and higher
+     (https://source.android.com/docs/core/architecture/vintf/match-rules). Gate FCM-A16: a move to an Android 16
+     tree switches the device tree to vendor.librehu.reversecam.fcm.a16.xml (same entry, no `optional`), and
+     checkvintf must pass with it; this file must not be used there. -->
+<compatibility-matrix version="1.0" type="framework">
+    <hal format="aidl" optional="true">
+        <name>vendor.librehu.reversecam</name>
+        <version>1</version>
+        <interface>
+            <name>IReverseCamera</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>

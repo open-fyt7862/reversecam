@@ -1,0 +1,14 @@
+# Display client (reverse-service.md §1, §3 row 3; init-selinux.md §3.2 post-fs row).
+# uid system so the PowerManager and SurfaceFlinger permission checks pass (§5.2). Not `critical`.
+service reverseview /system_ext/bin/reverseview
+    class core
+    user system
+    group graphics system
+    capabilities SYS_NICE
+    task_profiles ProcessCapacityHigh HighPerformance
+    ioprio rt 4
+    restart_period 1
+
+# Blocks in waitForService("SurfaceFlinger"), then waits for the HAL on its own thread.
+on post-fs
+    start reverseview

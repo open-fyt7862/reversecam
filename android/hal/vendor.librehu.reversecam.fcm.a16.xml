@@ -1,0 +1,14 @@
+<!-- Android 16 and later variant of vendor.librehu.reversecam.fcm.xml (gate FCM-A16). AOSP's VINTF match rules
+     state that `optional` is not supported from Android 16, so this entry has none: the HAL is then required by
+     the device matrix, which matches the product (every build ships vendor.librehu.reversecam-service).
+     Not used on the Android 15 tree. -->
+<compatibility-matrix version="1.0" type="framework">
+    <hal format="aidl">
+        <name>vendor.librehu.reversecam</name>
+        <version>1</version>
+        <interface>
+            <name>IReverseCamera</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>

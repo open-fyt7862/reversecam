@@ -1,0 +1,9 @@
+<!-- Device manifest fragment, installed as vendor/etc/vintf/manifest/vendor.librehu.reversecam.xml
+     (reverse-service.md §8; init-selinux.md §5). -->
+<manifest version="1.0" type="device">
+    <hal format="aidl">
+        <name>vendor.librehu.reversecam</name>
+        <version>1</version>
+        <fqname>IReverseCamera/default</fqname>
+    </hal>
+</manifest>

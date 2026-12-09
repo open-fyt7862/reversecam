@@ -1,0 +1,7 @@
+# The DT trigger node (/proc/device-tree/reverse-input is a link to it). The HAL reads only this path.
+genfscon sysfs /firmware/devicetree/base/reverse-input u:object_r:sysfs_reverse_dt:s0
+
+# TP2850 status: genfscon on the class device's /sys/devices target, recorded on the unit once the 5.15 tp2850
+# driver binds (init-selinux.md §4.3, CC-M5). Not guessed here. Until it is added the HAL cannot read the status,
+# INIT fails and the service stays in RECOVER (fail closed).
+# genfscon sysfs /devices/<recorded path>/video_decoder/tp2850 u:object_r:sysfs_tp2850:s0

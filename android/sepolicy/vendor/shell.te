@@ -1,0 +1,5 @@
+# reversecam-cli (userdebug/eng only): getState and getStats. CallerAuth refuses shell on user builds as well.
+userdebug_or_eng(`
+  allow shell hal_reversecam_service:service_manager find;
+  binder_call(shell, hal_reversecam_default)
+')

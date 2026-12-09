@@ -1,0 +1,2 @@
+vendor.reversecam.state            u:object_r:vendor_reversecam_state_prop:s0   exact enum INIT OFF STARTING LIVE NO_SIGNAL FAULT
+vendor.reversecam.                 u:object_r:vendor_reversecam_prop:s0         prefix string

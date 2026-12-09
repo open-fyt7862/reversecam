@@ -1,0 +1,48 @@
+# Capture HAL domain (reverse-service.md §9, init-selinux.md §4.4). Vendor policy (BOARD_VENDOR_SEPOLICY_DIRS).
+# The hal_reversecam attribute and hal_reversecam_service type are platform-visible (system_ext/public).
+
+type hal_reversecam_default, domain;
+hal_server_domain(hal_reversecam_default, hal_reversecam)
+type hal_reversecam_default_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_reversecam_default)
+hal_attribute_service(hal_reversecam, hal_reversecam_service)
+binder_use(hal_reversecam_default)
+
+# gpio-cdev: the three chip ioctls only (GPIO_GET_CHIPINFO_IOCTL, GPIO_V2_GET_LINEINFO_IOCTL,
+# GPIO_V2_GET_LINE_IOCTL). The returned line fd is an anonymous inode SELinux cannot filter.
+allow hal_reversecam_default reverse_gpio_device:chr_file { getattr open read ioctl };
+allowxperm hal_reversecam_default reverse_gpio_device:chr_file ioctl { 0xb401 0xb405 0xb407 };
+
+# /dev/sprd_sensor, /dev/sprd_image: NO access until blocking gate RV-IOC1 records the ioctl set under strace.
+# Then: allow { getattr open read write ioctl } and allowxperm = exactly hal/IoctlAllowlist.h (RC-S1 checks
+# equality), inside the outer bound in reversecam_neverallow.te.
+# Capture heap: NO access until blocking gate C-2-heap picks branch (a) sprd_camera_heap or (b) the system
+# dma-heap (read on dmabuf_system_heap_device for this domain only).
+
+# TP2850 status and the DT trigger node: read only.
+r_dir_file(hal_reversecam_default, sysfs_tp2850)
+r_dir_file(hal_reversecam_default, sysfs_reverse_dt)
+
+# /vendor/etc/reversecam/reversecam.json
+r_dir_file(hal_reversecam_default, vendor_configs_file)
+
+# User settings and events.log.
+allow hal_reversecam_default vendor_reversecam_data_file:dir create_dir_perms;
+allow hal_reversecam_default vendor_reversecam_data_file:file create_file_perms;
+
+# ACC from fytmcud (K6). Types come from the fytmcud component policy.
+hal_client_domain(hal_reversecam_default, hal_fytmcu)
+get_prop(hal_reversecam_default, vendor_fytmcu_prop)
+
+# Gralloc buffers sent to reverseview.
+hal_client_domain(hal_reversecam_default, hal_graphics_allocator)
+
+# vendor.reversecam.state (mirror) and vendor.reversecam.* (data_ready, kms_released).
+set_prop(hal_reversecam_default, vendor_reversecam_state_prop)
+set_prop(hal_reversecam_default, vendor_reversecam_prop)
+
+# `reversecam` wake lock through libpower (ISystemSuspend).
+wakelock_use(hal_reversecam_default)
+
+# SCHED_FIFO 2 capture thread.
+allow hal_reversecam_default self:global_capability_class_set sys_nice;

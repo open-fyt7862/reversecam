@@ -1,0 +1,8 @@
+# Platform-visible HAL attribute and service type (init-selinux.md §4.1): coredomain clients (reverseview,
+# librehu_app) reference them, so they cannot be vendor-declared.
+hal_attribute(reversecam)
+type hal_reversecam_service, hal_service_type, service_manager_type;
+
+binder_call(hal_reversecam_client, hal_reversecam_server)
+# IReverseStateCallback / IReverseFrameCallback.
+binder_call(hal_reversecam_server, hal_reversecam_client)

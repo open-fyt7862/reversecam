@@ -1,0 +1,20 @@
+# Capture HAL (reverse-service.md §1, §3; init-selinux.md §3.2 post-fs / post-fs-data rows).
+# Not `critical`: a crash loop must not reboot the head unit. init restarts it after 1 s.
+service vendor.reversecam /vendor/bin/hw/vendor.librehu.reversecam-service
+    interface aidl vendor.librehu.reversecam.IReverseCamera/default
+    class core
+    user cameraserver
+    group camera graphics system wakelock
+    capabilities SYS_NICE
+    task_profiles ProcessCapacityHigh HighPerformance
+    ioprio rt 4
+    restart_period 1
+
+# §3 row 2: needs only /vendor, ueventd nodes and servicemanager.
+on post-fs
+    start vendor.reversecam
+
+# §3 row 4: user display settings become loadable; the HAL never blocks capture on this.
+on post-fs-data
+    mkdir /data/vendor/reversecam 0770 cameraserver camera
+    setprop vendor.reversecam.data_ready 1

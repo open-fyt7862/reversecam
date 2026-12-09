@@ -1,0 +1,35 @@
+// reverse-service.md §7: stable AIDL, @VintfStability, frozen as V1. Not built outside an AOSP tree.
+// Frozen dump: aidl_api/vendor.librehu.reversecam/1 (+ .hash, computed as aidlVerifyHashRule does for version 1).
+// [verify] graphics.common-V5 is the Android 15 version that provides HardwareBuffer; re-pin it to the tree.
+
+aidl_interface {
+    name: "vendor.librehu.reversecam",
+    owner: "librehu",
+    vendor_available: true,
+    stability: "vintf",
+    srcs: ["vendor/librehu/reversecam/*.aidl"],
+    imports: ["android.hardware.graphics.common-V5"],
+    frozen: true,
+    versions_with_info: [
+        {
+            version: "1",
+            imports: ["android.hardware.graphics.common-V5"],
+        },
+    ],
+    backend: {
+        cpp: {
+            enabled: false,
+        },
+        java: {
+            // LibreHU-service (platform-signed system_ext priv-app) is a client.
+            enabled: true,
+            platform_apis: true,
+        },
+        ndk: {
+            enabled: true,
+        },
+        rust: {
+            enabled: false,
+        },
+    },
+}

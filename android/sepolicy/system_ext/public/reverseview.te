@@ -1,0 +1,4 @@
+# reverseview's domain type is platform-visible because vendor policy names it (the hal_reversecam_default
+# binder-call neverallow in vendor/reversecam_neverallow.te). Vendor policy is compiled against public policy only.
+# The coredomain attribute and every rule whose source is reverseview stay in system_ext/private (init-selinux §4.1).
+type reverseview, domain;

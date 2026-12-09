@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+
+cc_library_static {
+    name: "libreversecam_core",
+    vendor_available: true,
+    host_supported: true,
+    cpp_std: "c++17",
+    srcs: [
+        "hal/*.cpp",
+        "view/*.cpp",
+    ],
+    export_include_dirs: [
+        "hal",
+        "view",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wshadow",
+        "-Wconversion",
+        "-Wno-sign-conversion",
+    ],
+}

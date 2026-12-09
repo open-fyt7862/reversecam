@@ -1,0 +1,24 @@
+# Display client (reverse-service.md §5, §9; init-selinux.md §4.4). Every rule whose source is reverseview lives
+# here (system_ext private).
+# The type itself is declared in system_ext/public (vendor neverallows name it); only the coredomain attribute,
+# which is private, and the rules live here.
+typeattribute reverseview coredomain;
+type reverseview_exec, system_file_type, exec_type, file_type;
+init_daemon_domain(reverseview)
+
+binder_use(reverseview)
+hal_client_domain(reverseview, hal_reversecam)
+
+# SurfaceComposerClient (RV-SF1 gates the real adapter; these are the rules it will need).
+allow reverseview surfaceflinger_service:service_manager find;
+binder_call(reverseview, surfaceflinger)
+
+# Bounded PowerManager display request (blocking gate RV-PM1). No other system_server service.
+allow reverseview power_service:service_manager find;
+binder_call(reverseview, system_server)
+
+# Gralloc buffers arrive through the HAL. [verify] under AN-2 that this is the fd owner on the pinned tree.
+allow reverseview hal_graphics_allocator:fd use;
+
+# SCHED_FIFO 2 present thread.
+allow reverseview self:global_capability_class_set sys_nice;

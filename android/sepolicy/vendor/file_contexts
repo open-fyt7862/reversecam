@@ -1,0 +1,11 @@
+# Reverse camera labels (init-selinux.md §4.2, §4.3).
+/vendor/bin/hw/vendor\.librehu\.reversecam-service    u:object_r:hal_reversecam_default_exec:s0
+
+# Every gpiochip: no other domain uses gpio-cdev (CC-C1). DAC 0660 root camera comes from ueventd.
+/dev/gpiochip[0-9]+                                    u:object_r:reverse_gpio_device:s0
+
+/dev/sprd_sensor                                       u:object_r:sprd_camera_device:s0
+/dev/sprd_image                                        u:object_r:sprd_camera_device:s0
+# /dev/sprd_camera_heap is labelled sprd_camera_device only if gate C-2-heap finds the node (branch a).
+
+/data/vendor/reversecam(/.*)?                          u:object_r:vendor_reversecam_data_file:s0

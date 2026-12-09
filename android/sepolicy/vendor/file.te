@@ -1,0 +1,4 @@
+# sysfs and data types of the reverse camera (init-selinux.md §4.3).
+type sysfs_tp2850, sysfs_type, fs_type;
+type sysfs_reverse_dt, sysfs_type, fs_type;
+type vendor_reversecam_data_file, file_type, data_file_type;

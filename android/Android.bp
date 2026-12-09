@@ -1,0 +1,112 @@
+// Soong modules for the reverse-camera HAL service and reverseview (reverse-service.md §1, §10).
+// Not built or tested outside an AOSP tree: the host tests in tests/android/ build the portable
+// part (common/, hal/*.cpp, view/*.cpp) with the system compiler and check these files statically.
+//
+// Requires `libreversecam_core` (the tested core in ../hal and ../view), defined in ../Android.bp because Soong does
+// not accept "../" sources.
+//
+// Gates: the capture backend, the DCAM → gralloc copy and the gralloc buffers are fail-closed until RV-IOC1,
+// C-2-heap and C-2; reverseview's compositor and PowerManager adapters are fail-closed until RV-SF1 and RV-PM1
+// (hal/CaptureBackend.h, view/FailClosed.h). No module here defines a gate macro.
+
+cc_defaults {
+    name: "reversecam_android_defaults",
+    cpp_std: "c++17",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wshadow",
+        "-Wconversion",
+        "-Wno-sign-conversion",
+    ],
+    local_include_dirs: ["common"],
+}
+
+// Portable glue shared by both processes (CallerAuth, TaskQueue, CallQueue, FdWatch, EpollLoop).
+cc_library_static {
+    name: "libreversecam_android_common",
+    defaults: ["reversecam_android_defaults"],
+    vendor_available: true,
+    srcs: [
+        "common/CallQueue.cpp",
+        "common/CallerAuth.cpp",
+        "common/EpollLoop.cpp",
+        "common/FdWatch.cpp",
+        "common/TaskQueue.cpp",
+    ],
+    export_include_dirs: ["common"],
+    static_libs: ["libreversecam_core"],
+}
+
+// Capture HAL: /vendor/bin/hw/vendor.librehu.reversecam-service, domain hal_reversecam_default.
+cc_binary {
+    name: "vendor.librehu.reversecam-service",
+    defaults: ["reversecam_android_defaults"],
+    vendor: true,
+    relative_install_path: "hw",
+    init_rc: ["hal/vendor.librehu.reversecam-service.rc"],
+    vintf_fragments: ["hal/vendor.librehu.reversecam.xml"],
+    local_include_dirs: [
+        "hal",
+        "hal/android",
+    ],
+    srcs: [
+        "hal/CaptureWorker.cpp",
+        "hal/GpioCdev.cpp",
+        "hal/HalGlue.cpp",
+        "hal/HalMain.cpp",
+        "hal/ServiceCore.cpp",
+        "hal/SysfsInputs.cpp",
+        "hal/android/FytMcuAccClient.cpp",
+        "hal/android/GpioCdevLinuxOps.cpp",
+        "hal/android/ReverseCameraAidl.cpp",
+        "hal/android/main.cpp",
+    ],
+    static_libs: [
+        "libreversecam_android_common",
+        "libreversecam_core",
+    ],
+    shared_libs: [
+        "android.hardware.graphics.common-V5-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+        "libpower",
+        "vendor.librehu.fytmcu-V1-ndk", // fytmcud package (librehu-fyt-profile §8)
+        "vendor.librehu.reversecam-V1-ndk",
+    ],
+}
+
+// Display client: /system_ext/bin/reverseview, domain reverseview (coredomain, uid system).
+cc_binary {
+    name: "reverseview",
+    defaults: ["reversecam_android_defaults"],
+    system_ext_specific: true,
+    init_rc: ["view/reverseview.rc"],
+    local_include_dirs: [
+        "view",
+        "view/android",
+    ],
+    srcs: [
+        "view/ViewController.cpp",
+        "view/ViewMain.cpp",
+        "view/android/HalClientAidl.cpp",
+        "view/android/main.cpp",
+    ],
+    static_libs: [
+        "libaidlcommonsupport",
+        "libreversecam_android_common",
+        "libreversecam_core",
+    ],
+    shared_libs: [
+        "android.hardware.common-V2-ndk",
+        "android.hardware.graphics.common-V5-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "liblog",
+        "libnativewindow",
+        "vendor.librehu.reversecam-V1-ndk",
+    ],
+}

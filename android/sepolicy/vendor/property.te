@@ -1,0 +1,9 @@
+# init-selinux.md §4.3 property types.
+vendor_restricted_prop(vendor_reversecam_state_prop)
+vendor_internal_prop(vendor_reversecam_prop)
+
+# data_ready is set by the HAL .rc (on post-fs-data).
+set_prop(vendor_init, vendor_reversecam_prop)
+
+# Shell tests read the mirrored state only, never the internal control properties.
+get_prop(shell, vendor_reversecam_state_prop)

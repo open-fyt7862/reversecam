@@ -1,0 +1,3 @@
+# LibreHU-service as an IReverseCamera client: state, display settings, stats (CallerAuth limits it further).
+# The librehu_app domain itself is declared by the LibreHU-service policy.
+hal_client_domain(librehu_app, hal_reversecam)
