@@ -76,7 +76,7 @@ POLICY = {
         ('property.te', 'vendor_internal_prop(vendor_reversecam_prop)'),
         ('property.te', 'set_prop(vendor_init, vendor_reversecam_prop)'),
         ('property.te', 'get_prop(shell, vendor_reversecam_state_prop)'),
-        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -ueventd } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl }'),
+        ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default } { sprd_camera_device reverse_gpio_device }:chr_file { open read write ioctl }'),
         ('reversecam_neverallow.te', 'neverallow { domain -hal_reversecam_default -init -vendor_init -ueventd -apexd -vold -hal_bluetooth -hal_wifi -hal_wifi_supplicant -hal_telephony_server -tee -wpa_supplicant_macsec } sysfs_reverse_dt:file { open read }'),
         ('reversecam_neverallow.te', 'neverallowxperm * reverse_gpio_device:chr_file ioctl ~{ 0xb401 0xb405 0xb407 }'),
         ('reversecam_neverallow.te', 'neverallowxperm * sprd_camera_device:chr_file ioctl ~{ 0x5208 0x5212 0x521a 0x5218 0x52ff 0x5a00-0x5a05 0x5a07 0x5a09-0x5a0a 0x5a0e-0x5a13 0x5a18 0x5a1f-0x5a20 0x5a2e-0x5a2f 0x5a36 }'),
